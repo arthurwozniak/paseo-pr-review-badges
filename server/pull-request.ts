@@ -92,7 +92,7 @@ function openPullRequests(repository: string, directory: string) {
         failingRepositories.add(repository);
         console.error(`gh pr list failed in ${directory}: ${error.message}`);
       }
-      return [];
+      return cached?.request ?? [];
     },
   );
   pullRequestsByRepository.set(repository, { fetchedAt: Date.now(), request: request });
