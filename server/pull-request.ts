@@ -27,13 +27,10 @@ export async function getPullRequest({
   const pullRequest = pullRequests.find((candidate) => candidate.headRefName === branch);
   if (!pullRequest) return null;
 
-  const pendingUsers = pullRequest.reviewRequests.filter((request) => request.login);
   return {
     number: pullRequest.number,
     author: pullRequest.author.login,
-    reviewRequestedFromMe: pendingUsers.some((request) => request.login === login),
-    pendingReviewers: pendingUsers.length,
-    reviewState: reviewState(pullRequest, pendingUsers.length),
+    reviewState: reviewState(pullRequest, login),
   };
 }
 
@@ -71,16 +68,19 @@ async function gh(directory: string | undefined, args: string[]) {
   return stdout;
 }
 
-function reviewState(pullRequest: GhPullRequest, pendingReviewers: number) {
+function reviewState(pullRequest: GhPullRequest, login: string) {
+  const pendingLogins = pullRequest.reviewRequests.flatMap((request) => (request.login ? [request.login] : []));
   const states = pullRequest.latestReviews
     .filter((review) => !/bot\b/.test(review.author.login))
     .map((review) => review.state);
-  if (pullRequest.reviewDecision === "CHANGES_REQUESTED" || states.includes("CHANGES_REQUESTED")) {
+  if (pendingLogins.includes(login)) {
+    return "waiting_for_me";
+  } else if (pullRequest.reviewDecision === "CHANGES_REQUESTED" || states.includes("CHANGES_REQUESTED")) {
     return "changes_requested";
-  } else if (pullRequest.reviewDecision === "APPROVED" || (!pendingReviewers && states.includes("APPROVED"))) {
+  } else if (pullRequest.reviewDecision === "APPROVED" || (!pendingLogins.length && states.includes("APPROVED"))) {
     return "approved";
-  } else if (pendingReviewers) {
-    return "requested";
+  } else if (pendingLogins.length) {
+    return "waiting_for_others";
   } else if (states.includes("COMMENTED")) {
     return "commented";
   } else {

@@ -1,13 +1,12 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { AuthorBadge, MyReviewBadge, ReviewStateBadge } from "./client/badges";
+import { AuthorBadge, ReviewStateBadge } from "./client/badges";
 
 export default function contribute(client: PluginClientContext) {
   if (!client.addWorkspaceRowBadgeItem) return () => {};
-  client.addWorkspaceRowBadgeItem({ id: "author", title: "Autor PR", icon: "User", Component: AuthorBadge });
-  client.addWorkspaceRowBadgeItem({ id: "my-review", title: "Review od tebe", icon: "Eye", Component: MyReviewBadge });
+  client.addWorkspaceRowBadgeItem({ id: "author", title: "PR author", icon: "User", Component: AuthorBadge });
   client.addWorkspaceRowBadgeItem({
     id: "review-state",
-    title: "Stav review",
+    title: "Review state",
     icon: "CircleCheck",
     Component: ReviewStateBadge,
   });

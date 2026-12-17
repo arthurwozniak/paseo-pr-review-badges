@@ -22,35 +22,24 @@ export function AuthorBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
     <WorkspaceRowBadge
       icon="User"
       label={`@${pullRequest.author}`}
-      accessibilityLabel={`Autor PR: ${pullRequest.author}`}
+      accessibilityLabel={`PR author: ${pullRequest.author}`}
     />
   );
-}
-
-export function MyReviewBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
-  const pullRequest = usePullRequest(workspaceId);
-  if (!pullRequest?.reviewRequestedFromMe) return null;
-  return <WorkspaceRowBadge icon="Eye" label="Tvoje review" tone="warning" />;
 }
 
 export function ReviewStateBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
   const pullRequest = usePullRequest(workspaceId);
   switch (pullRequest?.reviewState) {
     case "approved":
-      return <WorkspaceRowBadge icon="CircleCheck" label="Schváleno" tone="success" />;
+      return <WorkspaceRowBadge icon="CircleCheck" label="Approved" tone="success" />;
     case "changes_requested":
-      return <WorkspaceRowBadge icon="CircleX" label="Změny" tone="danger" />;
-    case "requested":
-      return (
-        <WorkspaceRowBadge
-          icon="Clock"
-          label={`Čeká ${pullRequest.pendingReviewers}`}
-          tone="info"
-          accessibilityLabel={`Čeká na review: ${pullRequest.pendingReviewers}`}
-        />
-      );
+      return <WorkspaceRowBadge icon="CircleX" label="Changes requested" tone="danger" />;
+    case "waiting_for_me":
+      return <WorkspaceRowBadge icon="Eye" label="Waiting on you" tone="warning" />;
+    case "waiting_for_others":
+      return <WorkspaceRowBadge icon="Clock" label="Waiting for others" tone="info" />;
     case "commented":
-      return <WorkspaceRowBadge icon="MessageSquare" label="Komentováno" />;
+      return <WorkspaceRowBadge icon="MessageSquare" label="Commented" />;
     default:
       return null;
   }
