@@ -4,7 +4,7 @@ import { z } from "zod";
 export const reviewStates = ["requested", "approved", "changes_requested", "commented"] as const;
 
 export const pullRequestRpc = defineRpc({
-  name: "pullRequest.get",
+  name: "pull-request.get",
   input: z.object({ directory: z.string() }),
   output: z
     .object({
