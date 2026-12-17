@@ -1,16 +1,24 @@
-import { type PluginWorkspaceRowBadgeItemProps, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import {
+  type PluginWorkspaceRowBadgeItemProps,
+  useRpc,
+  useWorkspace,
+} from "@getpaseo/plugin/client";
 import { WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { pullRequestRpc } from "../shared/pull-request";
 
 function usePullRequest(workspaceId: string) {
-  const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
+  const workspace = useWorkspace(workspaceId, (snapshot) => ({
+    directory: snapshot.directory,
+    projectKind: snapshot.projectKind,
+  }));
   const getPullRequest = useRpc(pullRequestRpc);
   const { data } = useQuery({
-    queryKey: ["pull-request", directory],
-    queryFn: () => getPullRequest({ directory: directory as string }),
-    enabled: Boolean(directory),
+    queryKey: ["pull-request", workspace?.directory],
+    queryFn: () => getPullRequest({ directory: workspace?.directory as string }),
+    enabled: workspace?.projectKind === "git",
     refetchInterval: 60_000,
+    retry: false,
   });
   return data ?? null;
 }
@@ -33,9 +41,17 @@ export function ReviewStateBadge({ workspaceId }: PluginWorkspaceRowBadgeItemPro
 
   const waitingOnYou = pullRequest.waitingOn === "you" ? " · waiting on you" : "";
   if (pullRequest.decision === "approved") {
-    return <WorkspaceRowBadge icon="CircleCheck" label={`Approved${waitingOnYou}`} tone="success" />;
+    return (
+      <WorkspaceRowBadge icon="CircleCheck" label={`Approved${waitingOnYou}`} tone="success" />
+    );
   } else if (pullRequest.decision === "changes_requested") {
-    return <WorkspaceRowBadge icon="CircleX" label={`Changes requested${waitingOnYou}`} tone="danger" />;
+    return (
+      <WorkspaceRowBadge
+        icon="CircleX"
+        label={`Changes requested${waitingOnYou}`}
+        tone="danger"
+      />
+    );
   } else if (pullRequest.waitingOn === "you") {
     return <WorkspaceRowBadge icon="Eye" label="Waiting on you" tone="warning" />;
   } else if (pullRequest.waitingOn === "others") {

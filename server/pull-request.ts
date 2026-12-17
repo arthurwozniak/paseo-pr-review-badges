@@ -7,13 +7,18 @@ const CACHE_TTL_MS = 60_000;
 interface GhPullRequest {
   number: number;
   headRefName: string;
+  headRepositoryOwner: { login: string };
   author: { login: string };
   reviewDecision: string;
   reviewRequests: { __typename: string; login?: string }[];
   latestReviews: { author: { login: string }; state: string }[];
 }
 
-const pullRequestsByRepository = new Map<string, { fetchedAt: number; request: Promise<GhPullRequest[]> }>();
+const pullRequestsByRepository = new Map<
+  string,
+  { fetchedAt: number; request: Promise<GhPullRequest[]> }
+>();
+const failingRepositories = new Set<string>();
 let currentLogin: Promise<string> | undefined;
 
 export async function getPullRequest({
@@ -22,9 +27,23 @@ export async function getPullRequest({
   const branch = await git(directory, ["branch", "--show-current"]);
   if (!branch) return null;
 
-  const repository = await git(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const [pullRequests, login] = await Promise.all([openPullRequests(repository, directory), myLogin()]);
-  const pullRequest = pullRequests.find((candidate) => candidate.headRefName === branch);
+  const owner = await pushOwner(directory, branch);
+  if (!owner) return null;
+
+  const repository = await git(directory, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
+  const [pullRequests, login] = await Promise.all([
+    openPullRequests(repository, directory),
+    myLogin(),
+  ]);
+  const pullRequest = pullRequests.find(
+    (candidate) =>
+      candidate.headRefName === branch &&
+      candidate.headRepositoryOwner.login.toLowerCase() === owner,
+  );
   if (!pullRequest) return null;
 
   return {
@@ -39,6 +58,17 @@ async function git(directory: string, args: string[]) {
   return stdout.trim();
 }
 
+async function pushOwner(directory: string, branch: string) {
+  const remote =
+    (await git(directory, [
+      "for-each-ref",
+      "--format=%(push:remotename)",
+      `refs/heads/${branch}`,
+    ])) || "origin";
+  const url = await git(directory, ["ls-remote", "--get-url", remote]);
+  return url.match(/[:/]([^/:]+)\/[^/]+?(?:\.git)?\/?$/)?.[1]?.toLowerCase() ?? null;
+}
+
 function openPullRequests(repository: string, directory: string) {
   const cached = pullRequestsByRepository.get(repository);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.request;
@@ -51,35 +81,52 @@ function openPullRequests(repository: string, directory: string) {
     "--limit",
     "200",
     "--json",
-    "number,headRefName,author,reviewDecision,reviewRequests,latestReviews",
-  ]).then((stdout) => JSON.parse(stdout) as GhPullRequest[]);
-  request.catch(() => pullRequestsByRepository.delete(repository));
+    "number,headRefName,headRepositoryOwner,author,reviewDecision,reviewRequests,latestReviews",
+  ]).then(
+    (stdout) => {
+      failingRepositories.delete(repository);
+      return JSON.parse(stdout) as GhPullRequest[];
+    },
+    (error: Error) => {
+      if (!failingRepositories.has(repository)) {
+        failingRepositories.add(repository);
+        console.error(`gh pr list failed in ${directory}: ${error.message}`);
+      }
+      return [];
+    },
+  );
   pullRequestsByRepository.set(repository, { fetchedAt: Date.now(), request: request });
   return request;
 }
 
 function myLogin() {
-  currentLogin ??= gh(undefined, ["api", "user", "--jq", ".login"]).then((stdout) => stdout.trim());
+  if (!currentLogin) {
+    currentLogin = gh(undefined, ["api", "user", "--jq", ".login"]).then((stdout) =>
+      stdout.trim(),
+    );
+    currentLogin.catch(() => {
+      currentLogin = undefined;
+    });
+  }
   return currentLogin;
 }
 
 async function gh(directory: string | undefined, args: string[]) {
-  const { stdout } = await execCommand("gh", args, { cwd: directory, timeout: 20_000, maxBuffer: 10_000_000 });
+  const { stdout } = await execCommand("gh", args, {
+    cwd: directory,
+    timeout: 20_000,
+    maxBuffer: 10_000_000,
+  });
   return stdout;
 }
 
 function reviewState(pullRequest: GhPullRequest, login: string) {
-  const pendingLogins = pullRequest.reviewRequests.flatMap((request) => (request.login ? [request.login] : []));
+  const pendingLogins = pullRequest.reviewRequests.flatMap((request) =>
+    request.login ? [request.login] : [],
+  );
   const states = pullRequest.latestReviews
-    .filter((review) => !/bot\b/.test(review.author.login))
+    .filter((review) => !/bot$/.test(review.author.login))
     .map((review) => review.state);
-
-  let decision: "approved" | "changes_requested" | null = null;
-  if (pullRequest.reviewDecision === "CHANGES_REQUESTED" || states.includes("CHANGES_REQUESTED")) {
-    decision = "changes_requested";
-  } else if (pullRequest.reviewDecision === "APPROVED" || (!pendingLogins.length && states.includes("APPROVED"))) {
-    decision = "approved";
-  }
 
   let waitingOn: "you" | "others" | null = null;
   if (pendingLogins.includes(login)) {
@@ -88,5 +135,28 @@ function reviewState(pullRequest: GhPullRequest, login: string) {
     waitingOn = "others";
   }
 
-  return { decision: decision, waitingOn: waitingOn, commented: states.includes("COMMENTED") };
+  return {
+    decision: reviewDecision(pullRequest.reviewDecision, states),
+    waitingOn: waitingOn,
+    commented: states.includes("COMMENTED"),
+  };
+}
+
+function reviewDecision(
+  decision: string,
+  states: string[],
+): "approved" | "changes_requested" | null {
+  if (decision === "APPROVED") {
+    return "approved";
+  } else if (decision === "CHANGES_REQUESTED") {
+    return "changes_requested";
+  } else if (decision === "REVIEW_REQUIRED") {
+    return null;
+  } else if (states.includes("CHANGES_REQUESTED")) {
+    return "changes_requested";
+  } else if (states.includes("APPROVED")) {
+    return "approved";
+  } else {
+    return null;
+  }
 }
