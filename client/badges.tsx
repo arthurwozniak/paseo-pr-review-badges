@@ -29,18 +29,20 @@ export function AuthorBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
 
 export function ReviewStateBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
   const pullRequest = usePullRequest(workspaceId);
-  switch (pullRequest?.reviewState) {
-    case "approved":
-      return <WorkspaceRowBadge icon="CircleCheck" label="Approved" tone="success" />;
-    case "changes_requested":
-      return <WorkspaceRowBadge icon="CircleX" label="Changes requested" tone="danger" />;
-    case "waiting_for_me":
-      return <WorkspaceRowBadge icon="Eye" label="Waiting on you" tone="warning" />;
-    case "waiting_for_others":
-      return <WorkspaceRowBadge icon="Clock" label="Waiting for others" tone="info" />;
-    case "commented":
-      return <WorkspaceRowBadge icon="MessageSquare" label="Commented" />;
-    default:
-      return null;
+  if (!pullRequest) return null;
+
+  const waitingOnYou = pullRequest.waitingOn === "you" ? " · waiting on you" : "";
+  if (pullRequest.decision === "approved") {
+    return <WorkspaceRowBadge icon="CircleCheck" label={`Approved${waitingOnYou}`} tone="success" />;
+  } else if (pullRequest.decision === "changes_requested") {
+    return <WorkspaceRowBadge icon="CircleX" label={`Changes requested${waitingOnYou}`} tone="danger" />;
+  } else if (pullRequest.waitingOn === "you") {
+    return <WorkspaceRowBadge icon="Eye" label="Waiting on you" tone="warning" />;
+  } else if (pullRequest.waitingOn === "others") {
+    return <WorkspaceRowBadge icon="Clock" label="Waiting for others" tone="info" />;
+  } else if (pullRequest.commented) {
+    return <WorkspaceRowBadge icon="MessageSquare" label="Commented" />;
+  } else {
+    return null;
   }
 }

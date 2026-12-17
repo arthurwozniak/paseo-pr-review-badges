@@ -1,14 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const reviewStates = [
-  "waiting_for_me",
-  "waiting_for_others",
-  "approved",
-  "changes_requested",
-  "commented",
-] as const;
-
 export const pullRequestRpc = defineRpc({
   name: "pull-request.get",
   input: z.object({ directory: z.string() }),
@@ -16,7 +8,9 @@ export const pullRequestRpc = defineRpc({
     .object({
       number: z.number(),
       author: z.string(),
-      reviewState: z.enum(reviewStates).nullable(),
+      decision: z.enum(["approved", "changes_requested"]).nullable(),
+      waitingOn: z.enum(["you", "others"]).nullable(),
+      commented: z.boolean(),
     })
     .nullable(),
 });

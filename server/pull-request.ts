@@ -30,7 +30,7 @@ export async function getPullRequest({
   return {
     number: pullRequest.number,
     author: pullRequest.author.login,
-    reviewState: reviewState(pullRequest, login),
+    ...reviewState(pullRequest, login),
   };
 }
 
@@ -73,17 +73,20 @@ function reviewState(pullRequest: GhPullRequest, login: string) {
   const states = pullRequest.latestReviews
     .filter((review) => !/bot\b/.test(review.author.login))
     .map((review) => review.state);
-  if (pendingLogins.includes(login)) {
-    return "waiting_for_me";
-  } else if (pullRequest.reviewDecision === "CHANGES_REQUESTED" || states.includes("CHANGES_REQUESTED")) {
-    return "changes_requested";
+
+  let decision: "approved" | "changes_requested" | null = null;
+  if (pullRequest.reviewDecision === "CHANGES_REQUESTED" || states.includes("CHANGES_REQUESTED")) {
+    decision = "changes_requested";
   } else if (pullRequest.reviewDecision === "APPROVED" || (!pendingLogins.length && states.includes("APPROVED"))) {
-    return "approved";
-  } else if (pendingLogins.length) {
-    return "waiting_for_others";
-  } else if (states.includes("COMMENTED")) {
-    return "commented";
-  } else {
-    return null;
+    decision = "approved";
   }
+
+  let waitingOn: "you" | "others" | null = null;
+  if (pendingLogins.includes(login)) {
+    waitingOn = "you";
+  } else if (pendingLogins.length) {
+    waitingOn = "others";
+  }
+
+  return { decision: decision, waitingOn: waitingOn, commented: states.includes("COMMENTED") };
 }
